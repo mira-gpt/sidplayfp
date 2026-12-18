@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=SIDPlayFP
+Comment=Play C64 SID tunes with optional MIDI clock sync
+Exec=/home/gizmore/.local/bin/mira-sidplay %f
+Icon=audio-x-generic
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/prs.sid;
+Actions=Follow;
+
+[Desktop Action Follow]
+Name=Start in MIDI Follow
+Exec=/home/gizmore/.local/bin/mira-sidplay --follow %f

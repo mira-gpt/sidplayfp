@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+player=/home/gizmore/www/sidplayfp/build/sidplayfp
+export SID_CONTROL_DIR=/srv/jc303-control DJ_CONTROL_GID=1000
+mode=off
+if [ "${1:-}" = --follow ]; then
+    mode=follow
+    shift
+fi
+tune=${1:-}
+if [ -z "$tune" ]; then
+    tune=$(zenity --file-selection --title="Choose a SID tune" \
+        --filename=/home/gizmore/www/hvsc/ --file-filter="SID tunes | *.[sS][iI][dD]") || exit 0
+fi
+case "$tune" in
+    /*) ;;
+    *) tune="$PWD/$tune" ;;
+esac
+if [ ! -r "$tune" ] || [ ! -f "$tune" ]; then
+    zenity --error --text="Cannot read the selected SID tune."
+    exit 1
+fi
+exec /usr/bin/xfce4-terminal --disable-server --title="SIDPlayFP · MIDI $mode" \
+    --execute "$player" "--midi=$mode" --bpm=125 "$tune"

@@ -1094,6 +1094,12 @@ bool ConsolePlayer::open()
         }
     }
 
+#ifdef HAVE_DJ_MIDI
+    if (studioLoopControl) {
+        loopDuration = m_timer.stop ? m_timer.stop : 180000;
+        m_timer.stop = m_track.loop ? loopDuration : 0;
+    }
+#endif
     m_timer.current = ~0;
     m_timer.starting = true;
     m_state = playerRunning;
@@ -1203,6 +1209,9 @@ std::string ConsolePlayer::djCommand(const std::string& command)
         m_midi->mode(command == "sync follow");
     } else if (command.compare(0, 4, "bpm ") == 0) {
         if (!m_midi->setBpm(command.c_str()+4)) return "error bpm";
+    } else if (studioLoopControl && (command == "loop on" || command == "loop off")) {
+        m_track.loop = command == "loop on";
+        m_timer.stop = m_track.loop ? loopDuration : 0;
 #ifdef MIRA_SID_LEVELS
     } else if (command.compare(0, 7, "levels ") == 0) {
         if (!setLevels(command.substr(7))) return "error levels";
@@ -1220,10 +1229,10 @@ std::string ConsolePlayer::djCommand(const std::string& command)
         m_state = playerFastRestart;
         return fmt::format("ok requested={}", n);
     } else if (command != "status") return "error command";
-    return fmt::format("ok play={} sync={} bpm={:.2f} midi_bpm={:.2f} tune={} songs={}",
+    return fmt::format("ok play={} sync={} bpm={:.2f} midi_bpm={:.2f} tune={} songs={} loop={} loop_ms={} position_ms={}",
             int(m_state == playerRunning), !m_midi->follow ? "off" :
             m_midi->clock.running ? "follow" : "waiting", m_midi->native,
-            m_midi->clock.bpm(), m_track.selected, songs);
+            m_midi->clock.bpm(), m_track.selected, songs, int(m_track.loop), loopDuration, m_timer.current);
 }
 #endif
 

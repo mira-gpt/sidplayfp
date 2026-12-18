@@ -229,6 +229,11 @@ int ConsolePlayer::args(int argc, const char *argv[])
             else if (!std::strncmp(argv[i], "--levels=", 9))
                 err = !setLevels(argv[i]+9);
 #endif
+            else if (!std::strcmp(argv[i], "--loop=on") || !std::strcmp(argv[i], "--loop=off"))
+            {
+                studioLoopControl = true;
+                m_track.loop = !std::strcmp(argv[i], "--loop=on");
+            }
             else if (!std::strncmp(argv[i], "--midi=", 7) || !std::strncmp(argv[i], "--bpm=", 6))
             {
                 if (!m_midi) m_midi.reset(new SidMidi);
@@ -716,6 +721,9 @@ int ConsolePlayer::args(int argc, const char *argv[])
     if (m_outfile != nullptr)
         m_track.single = true;
 
+#ifdef HAVE_DJ_MIDI
+    if (studioLoopControl && m_driver.file) return -1;
+#endif
     // Can only loop if not creating audio files
     if (m_driver.output > output_t::SOUNDCARD)
         m_track.loop = false;
@@ -835,6 +843,7 @@ void ConsolePlayer::displayArgs(const char *arg)
         " --help-debug debug help menu\n"
 #ifdef HAVE_DJ_MIDI
         " --midi=off|follow  enable ALSA Clock In and optional Dog control\n"
+        " --loop=on|off      repeat selected subtune at song length (fallback 3 min)\n"
 #ifdef MIRA_SID_LEVELS
         " --levels=A,B,C,M   voices 0-100%, master 0-200%\n"
 #endif

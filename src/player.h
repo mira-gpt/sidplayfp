@@ -157,6 +157,8 @@ private:
 #ifdef HAVE_DJ_MIDI
     std::unique_ptr<SidMidi> m_midi;
     std::unique_ptr<SidSocket> m_socket;
+    bool studioLoopControl = false;
+    unsigned loopDuration = 0;
     std::string djCommand(const std::string& command);
 #ifdef MIRA_SID_LEVELS
     int masterPercent = 100;
