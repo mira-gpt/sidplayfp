@@ -44,6 +44,13 @@ AX_PTHREAD
 
 PKG_CHECK_MODULES(SIDPLAYFP, [libsidplayfp >= 2.0])
 PKG_CHECK_MODULES(STILVIEW, [libstilview >= 1.0])
+AC_ARG_ENABLE([midi], [AS_HELP_STRING([--disable-midi], [omit Linux MIDI Follow and DJ control])],
+    [], [enable_midi=auto])
+AS_IF([test "x$enable_midi" != xno], [
+    PKG_CHECK_MODULES([DJ], [alsa soundtouch], [
+        AC_DEFINE([HAVE_DJ_MIDI], [1], [Linux MIDI Follow])
+    ], [AS_IF([test "x$enable_midi" = xyes], [AC_MSG_ERROR([MIDI requires ALSA and SoundTouch])])])
+])
 
 # check for builders
 PKG_CHECK_VAR([SIDPLAYPF_INCLUDE], [libsidplayfp], [includedir])

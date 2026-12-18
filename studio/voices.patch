@@ -1,0 +1,36 @@
+--- a/src/builders/resid-builder/resid/sid.h
++++ b/src/builders/resid-builder/resid/sid.h
+@@ -35,1 +35,3 @@
+-namespace reSID
++extern int sidVoicePercent[3];
++
++namespace reSID
+@@ -223,1 +225,1 @@
+-  filter.clock(voice[0].output(), voice[1].output(), voice[2].output());
++  filter.clock((voice[0].output() * sidVoicePercent[0] / 100), (voice[1].output() * sidVoicePercent[1] / 100), (voice[2].output() * sidVoicePercent[2] / 100));
+--- a/src/builders/resid-builder/resid/sid.cc
++++ b/src/builders/resid-builder/resid/sid.cc
+@@ -38,1 +38,3 @@
+-namespace reSID
++extern int sidVoicePercent[3];
++
++namespace reSID
+@@ -815,1 +817,1 @@
+-  filter.clock(delta_t, voice[0].output(), voice[1].output(), voice[2].output());
++  filter.clock(delta_t, (voice[0].output() * sidVoicePercent[0] / 100), (voice[1].output() * sidVoicePercent[1] / 100), (voice[2].output() * sidVoicePercent[2] / 100));
+--- a/src/builders/residfp-builder/residfp/SID.h
++++ b/src/builders/residfp-builder/residfp/SID.h
+@@ -32,1 +32,3 @@
+-namespace reSIDfp
++extern int sidVoicePercent[3];
++
++namespace reSIDfp
+@@ -320,1 +322,1 @@
+-    const int v1 = voice[0]->output(voice[2]->wave());
++    const int v1 = (voice[0]->output(voice[2]->wave()) * sidVoicePercent[0] / 100);
+@@ -321,1 +323,1 @@
+-    const int v2 = voice[1]->output(voice[0]->wave());
++    const int v2 = (voice[1]->output(voice[0]->wave()) * sidVoicePercent[1] / 100);
+@@ -322,1 +324,1 @@
+-    const int v3 = voice[2]->output(voice[1]->wave());
++    const int v3 = (voice[2]->output(voice[1]->wave()) * sidVoicePercent[2] / 100);

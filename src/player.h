@@ -49,6 +49,10 @@
 #include <string>
 #include <vector>
 #include <bitset>
+#ifdef HAVE_DJ_MIDI
+#include "sidMidi.h"
+#include "sidSocket.h"
+#endif
 
 #ifdef HAVE_TSID
 #  if HAVE_TSID > 1
@@ -150,6 +154,16 @@ private:
     SidConfig          m_engCfg;
     SidTune            m_tune;
     player_state_t     m_state;
+#ifdef HAVE_DJ_MIDI
+    std::unique_ptr<SidMidi> m_midi;
+    std::unique_ptr<SidSocket> m_socket;
+    std::string djCommand(const std::string& command);
+#ifdef MIRA_SID_LEVELS
+    int masterPercent = 100;
+    bool setLevels(const std::string& value);
+    void applyMaster(unsigned frames);
+#endif
+#endif
     const char*        m_outfile;
     std::string        m_filename;
 

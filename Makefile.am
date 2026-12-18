@@ -73,6 +73,8 @@ src/mixer.cpp \
 src/mixer.h \
 src/player.cpp \
 src/player.h \
+src/sidSocket.h \
+src/sidMidi.h \
 src/setting.h \
 src/sidcxx11.h \
 src/siddefines.h \
@@ -98,9 +100,11 @@ src/ini/iniHandler.h \
 src/ini/iniHandler.cpp
 
 src_sidplayfp_CXXFLAGS = \
+$(DJ_CFLAGS) \
 $(PTHREAD_CFLAGS)
 
 src_sidplayfp_LDADD = \
+$(DJ_LIBS) \
 $(SIDPLAYFP_LIBS) \
 $(W32_LIBS) \
 $(PTHREAD_LIBS) \

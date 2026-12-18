@@ -224,6 +224,20 @@ int ConsolePlayer::args(int argc, const char *argv[])
                 displayArgs ();
                 return 0;
             }
+#ifdef HAVE_DJ_MIDI
+#ifdef MIRA_SID_LEVELS
+            else if (!std::strncmp(argv[i], "--levels=", 9))
+                err = !setLevels(argv[i]+9);
+#endif
+            else if (!std::strncmp(argv[i], "--midi=", 7) || !std::strncmp(argv[i], "--bpm=", 6))
+            {
+                if (!m_midi) m_midi.reset(new SidMidi);
+                if (argv[i][2] == 'b') err = !m_midi->setBpm(argv[i] + 6);
+                else if (!std::strcmp(argv[i]+7, "off")) m_midi->follow = false;
+                else if (!std::strcmp(argv[i]+7, "follow")) m_midi->follow = true;
+                else err = true;
+            }
+#endif
             else if (!std::strcmp(&argv[i][1], "-help-debug"))
             {
                 displayDebugArgs ();
@@ -676,6 +690,12 @@ int ConsolePlayer::args(int argc, const char *argv[])
     m_fadeoutTime *= 1000;
 #endif
     const char* hvscBase = std::getenv("HVSC_BASE");
+#ifdef HAVE_DJ_MIDI
+    if (m_midi && (m_driver.output != output_t::SOUNDCARD || !infile)) {
+        displayError("MIDI requires a SID tune and soundcard output.");
+        return -1;
+    }
+#endif
 
     // Load the tune
     m_filename = argv[infile];
@@ -813,6 +833,13 @@ void ConsolePlayer::displayArgs(const char *arg)
     fmt::print("Options:\n"
         " --help|-h    display this screen\n"
         " --help-debug debug help menu\n"
+#ifdef HAVE_DJ_MIDI
+        " --midi=off|follow  enable ALSA Clock In and optional Dog control\n"
+#ifdef MIRA_SID_LEVELS
+        " --levels=A,B,C,M   voices 0-100%, master 0-200%\n"
+#endif
+        " --bpm=<20-400>     original SID tempo for Follow (default 125)\n"
+#endif
         " -b<num>      set start time in [mins:]secs[.milli] format (default: 0)\n"
 #ifdef FEAT_NEW_PLAY_API
         " -fo[a|b]<num> set fade-out time in seconds, ends a(fter) or starts b(efore) actual song end time (default: 0=no fade out)\n"

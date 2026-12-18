@@ -948,6 +948,21 @@ bool ConsolePlayer::open()
         m_track.songs = tuneInfo->songs();
     if (!createOutput(m_driver.output, tuneInfo))
         return false;
+#ifdef HAVE_DJ_MIDI
+    if (m_midi) {
+        if (!m_midi->open(m_driver.cfg.frequency, m_driver.cfg.channels)) {
+            displayError("Cannot open ALSA MIDI input.");
+            return false;
+        }
+        if (!m_socket && std::getenv("SID_CONTROL_DIR")) {
+            m_socket.reset(new SidSocket);
+            if (!m_socket->ready()) {
+                displayError("Cannot bind SID_CONTROL_DIR/sidplayfp.sock.");
+                return false;
+            }
+        }
+    }
+#endif
     if (!createSidEmu(m_driver.sid, tuneInfo))
         return false;
 
@@ -1149,9 +1164,83 @@ void ConsolePlayer::emuflush ()
     }
 }
 
+#ifdef HAVE_DJ_MIDI
+#ifdef MIRA_SID_LEVELS
+// Shared by the statically linked reSID and reSIDfp, on the render thread.
+int sidVoicePercent[3] = {100, 100, 100};
+
+bool ConsolePlayer::setLevels(const std::string& value)
+{
+    std::istringstream input(value);
+    int levels[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        if (i && input.get() != ',') return false;
+        const int maximum = i == 3 ? 200 : 100;
+        if (!(input >> levels[i]) || levels[i] < 0 || levels[i] > maximum) return false;
+    }
+    if (!input.eof()) return false;
+    std::copy_n(levels, 3, sidVoicePercent);
+    masterPercent = levels[3];
+    return true;
+}
+
+void ConsolePlayer::applyMaster(unsigned frames)
+{
+    if (masterPercent == 100) return;
+    short* data = m_driver.selected->buffer();
+    for (unsigned i = 0; i < frames * m_driver.cfg.channels; ++i)
+        data[i] = std::clamp(data[i] * masterPercent / 100, -32768, 32767);
+}
+#endif
+
+std::string ConsolePlayer::djCommand(const std::string& command)
+{
+    const int songs = m_tune.getInfo()->songs();
+    if (command == "play" || command == "stop") {
+        m_state = command == "play" ? playerRunning : playerPaused;
+        if (m_state == playerPaused) m_driver.selected->pause();
+    } else if (command == "sync off" || command == "sync follow") {
+        m_midi->mode(command == "sync follow");
+    } else if (command.compare(0, 4, "bpm ") == 0) {
+        if (!m_midi->setBpm(command.c_str()+4)) return "error bpm";
+#ifdef MIRA_SID_LEVELS
+    } else if (command.compare(0, 7, "levels ") == 0) {
+        if (!setLevels(command.substr(7))) return "error levels";
+#endif
+    } else if (command == "next" || command == "prev" || command == "restart" ||
+               command.compare(0, 5, "tune ") == 0) {
+        int n = m_track.selected;
+        if (command == "next") n = n % songs + 1;
+        if (command == "prev") n = n == 1 ? songs : n - 1;
+        if (command.compare(0, 5, "tune ") == 0) {
+            std::istringstream input(command.substr(5));
+            if (!(input >> n) || !input.eof() || n < 1 || n > songs) return "error tune";
+        }
+        m_track.selected = n;
+        m_state = playerFastRestart;
+        return fmt::format("ok requested={}", n);
+    } else if (command != "status") return "error command";
+    return fmt::format("ok play={} sync={} bpm={:.2f} midi_bpm={:.2f} tune={} songs={}",
+            int(m_state == playerRunning), !m_midi->follow ? "off" :
+            m_midi->clock.running ? "follow" : "waiting", m_midi->native,
+            m_midi->clock.bpm(), m_track.selected, songs);
+}
+#endif
+
 // Out play loop to be externally called
 bool ConsolePlayer::play()
 {
+#ifdef HAVE_DJ_MIDI
+    if (m_midi && (m_state == playerRunning || m_state == playerPaused)) {
+        m_midi->poll();
+        if (m_socket) m_socket->pollRequest([this](const std::string& line) { return djCommand(line); });
+        if (m_state == playerRunning && m_midi->follow && !m_midi->clock.running) {
+            if (m_verboseLevel > -2 && _kbhit()) decodeKeys();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            return true;
+        }
+    }
+#endif
     uint_least32_t frames = 0;
     if (m_state == playerRunning) LIKELY
     {
@@ -1173,7 +1262,15 @@ bool ConsolePlayer::play()
         // Fill buffer
         // getBufSize returns the number of frames
         // multiply by number of channels to get the count of 16bit samples
-        const uint_least32_t length = getBufSize() * m_driver.cfg.channels;
+        auto block = getBufSize();
+#ifdef HAVE_DJ_MIDI
+        if (m_midi) {
+            // Keep control latency short, respecting libsidplayfp's 5 ms minimum.
+            const unsigned limit = std::max(512u, unsigned(m_driver.cfg.frequency / 200));
+            if (block > limit) block = limit;
+        }
+#endif
+        const uint_least32_t length = block * m_driver.cfg.channels;
         short *buffer = m_driver.selected->buffer();
 #ifdef FEAT_NEW_PLAY_API
         m_mixer.begin(buffer, length);
@@ -1225,11 +1322,31 @@ bool ConsolePlayer::play()
     switch (m_state)
     {
     LIKELY case playerRunning:
-        if (!m_driver.selected->write(frames)) UNLIKELY
+#ifdef HAVE_DJ_MIDI
+        if (m_midi && m_midi->follow && m_driver.selected == m_driver.device) {
+            if (!m_midi->write(m_driver.selected->buffer(), frames,
+                    [this](unsigned n) {
+#ifdef MIRA_SID_LEVELS
+                        applyMaster(n);
+#endif
+                        return m_driver.selected->write(n);
+                    })) {
+                displayError(m_driver.selected->getErrorString());
+                m_state = playerError;
+                return false;
+            }
+        } else
+#endif
         {
-            displayError(m_driver.selected->getErrorString());
-            m_state = playerError;
-            return false;
+#if defined(HAVE_DJ_MIDI) && defined(MIRA_SID_LEVELS)
+            applyMaster(frames);
+#endif
+            if (!m_driver.selected->write(frames)) UNLIKELY
+            {
+                displayError(m_driver.selected->getErrorString());
+                m_state = playerError;
+                return false;
+            }
         }
         // fall-through
     case playerPaused:
